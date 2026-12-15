@@ -4,13 +4,14 @@
    app/api/[...path]/route.js. In-memory demo backend, no database:
    data is seeded once per server process (or via /api/demo/reset).
    ============================================================ */
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { DB } from './db.js';
 
 /* ---------------- process-wide singleton ----------------
    Next.js may re-evaluate modules (hot reload, several route bundles).
-   The data, the sessions and the escalation timer live on globalThis so
+   The data and the escalation timer live on globalThis so
    there is exactly one copy per server process. */
-const G = globalThis.__sahaniCrm || (globalThis.__sahaniCrm = { d: null, version: 1, sessions: new Map(), timer: null });
+const G = globalThis.__sahaniCrm || (globalThis.__sahaniCrm = { d: null, version: 1, timer: null });
 function attach() {
   if (!G.d) { DB.init(); G.d = DB.d; G.version = DB.version; }
   DB.d = G.d; DB.version = G.version;
@@ -19,7 +20,6 @@ function persist() { G.d = DB.d; G.version = DB.version; }
 attach();
 // Escalation engine: SLA timers are checked continuously, independent of any user being online
 if (!G.timer) G.timer = setInterval(() => { try { attach(); DB.tick(); persist(); } catch (e) { console.error(e); } }, 5000);
-const sessions = G.sessions;
 
 /* ---------------- helpers ---------------- */
 const ok = (body, status = 200) => ({ status, body });
@@ -30,7 +30,24 @@ function resolve(s) {
   const c = DB.cust(s.id), j = DB.job(s.jobId);
   return c && j ? { kind: 'customer', id: c.id, name: c.name, role: 'customer', jobId: j.id } : null;
 }
-const newSession = s => { const t = crypto.randomUUID(); sessions.set(t, s); return t; };
+/* ---------------- sessions: signed, stateless tokens ----------------
+   A token is base64url(payload).HMAC-SHA256(payload). Any server process
+   holding SESSION_SECRET can verify it, so logins survive restarts, rebuilds
+   and multiple instances. Set SESSION_SECRET in production. */
+const SECRET = process.env.SESSION_SECRET || 'sahani-crm-demo-secret-change-me';
+const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
+const sign = data => createHmac('sha256', SECRET).update(data).digest('base64url');
+function newSession(s) {
+  const data = Buffer.from(JSON.stringify({ ...s, exp: Date.now() + TOKEN_TTL })).toString('base64url');
+  return data + '.' + sign(data);
+}
+function readSession(token) {
+  const [data, mac] = String(token || '').split('.');
+  if (!data || !mac) return null;
+  const a = Buffer.from(mac), b = Buffer.from(sign(data));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try { const s = JSON.parse(Buffer.from(data, 'base64url').toString()); return s.exp > Date.now() ? s : null; } catch { return null; }
+}
 
 /* ---------------- data scoping per role ---------------- */
 const pubUser = (u, full) => { const { password, ...rest } = u; if (!full) delete rest.username; return rest; };
@@ -147,7 +164,7 @@ function route(method, path, query, body, token) {
     if (!u.active) return fail(403, 'This account is deactivated. Please contact the owner.');
     const t = newSession({ kind: 'staff', id: u.id });
     DB.act(u.id, 'Logged in'); DB.save();
-    return ok({ token: t, me: resolve(sessions.get(t)) });
+    return ok({ token: t, me: resolve(readSession(t)) });
   }
   if (key === 'POST login/customer') {
     const { bookingId, phone } = body;
@@ -157,7 +174,7 @@ function route(method, path, query, body, token) {
     const c = DB.cust(j.customerId);
     if (digits(c.phone) !== digits(phone)) return fail(401, 'Mobile number does not match this booking');
     const t = newSession({ kind: 'customer', id: c.id, jobId: j.id });
-    return ok({ token: t, me: resolve(sessions.get(t)) });
+    return ok({ token: t, me: resolve(readSession(t)) });
   }
   // Public list of demo accounts for the login screen (demo only: remove in production)
   if (key === 'GET demo/accounts') {
@@ -178,10 +195,10 @@ function route(method, path, query, body, token) {
   }
 
   // everything below needs a valid session
-  const me = resolve(sessions.get(token));
+  const me = resolve(readSession(token));
   if (!me) return fail(401, 'Please log in');
 
-  if (key === 'POST logout') { sessions.delete(token); return ok({ ok: true }); }
+  if (key === 'POST logout') return ok({ ok: true }); // client discards the token
   if (key === 'GET me') return ok({ me });
   if (key === 'GET state') {
     const meta = { version: DB.version, serverNow: Date.now(), clockOffset: DB.d.clockOffset || 0 };

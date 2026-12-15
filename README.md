@@ -17,6 +17,8 @@ npm run build && npm start      # → http://localhost:3000
 
 Data resets whenever the server restarts. You can also use **Reset demo data** in the demo dock at the bottom of the screen.
 
+Logins are signed tokens (7-day expiry), so you stay logged in across server restarts. In production set a private `SESSION_SECRET` environment variable; without it a built-in demo secret is used.
+
 > The in-memory data needs one long-running Node process (`next dev` or `next start`). On serverless hosting each instance would have its own copy, so plug in a database before deploying there.
 
 ## Logins (each role has its own login)
