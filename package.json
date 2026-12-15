@@ -1,15 +1,18 @@
 {
   "name": "sahani-packers-crm",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Operations CRM for Sahani Packers & Movers (React + Node.js demo, in-memory data)",
+  "description": "Operations CRM for Sahani Packers & Movers (Next.js demo, in-memory data)",
   "scripts": {
-    "setup": "npm install && npm --prefix server install && npm --prefix client install",
-    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "build": "npm --prefix client run build",
-    "start": "npm --prefix server start"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
   },
-  "devDependencies": {
-    "concurrently": "^9.1.0"
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "lucide-react": "^1.92.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

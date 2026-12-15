@@ -1,21 +1,23 @@
-# Sahani Packers & Movers — Operations CRM (demo)
+# Sahani Packers & Movers: Operations CRM (demo)
 
-React (Vite) + Node.js (Express). **No database:** the server generates about 6 months of realistic demo data in memory every time it starts. Every number on screen is computed from those records, and every button calls a real API action.
+Next.js (App Router, React 19). **No database:** the server generates about 6 months of realistic demo data in memory every time it starts. Every number on screen is computed from those records, and every button calls a real API action.
 
 ## Run it
 
 ```bash
-npm run setup        # installs root, server and client dependencies (first time only)
-npm run dev          # API on :4000 + React dev server on http://localhost:5173
+npm install
+npm run dev                     # → http://localhost:3000
 ```
 
-Single-port alternative (the server also serves the built React app):
+Production build:
 
 ```bash
-npm run build && npm start      # → http://localhost:4000
+npm run build && npm start      # → http://localhost:3000
 ```
 
-Data resets whenever the server restarts. You can also use **Reset demo data** in the top bar.
+Data resets whenever the server restarts. You can also use **Reset demo data** in the demo dock at the bottom of the screen.
+
+> The in-memory data needs one long-running Node process (`next dev` or `next start`). On serverless hosting each instance would have its own copy, so plug in a database before deploying there.
 
 ## Logins (each role has its own login)
 
@@ -28,7 +30,7 @@ Data resets whenever the server restarts. You can also use **Reset demo data** i
 | Service crew | `pintu` / `crew123` (also `mithun`, `raju`, …) | Phone-first screen: check-in, acknowledge pings |
 | Customer | Booking ID + mobile (e.g. `SPM-24155` / `98300 11111`) | Track the move, verify items, request a callback, pay, review |
 
-The login screen lists all demo accounts with one-tap login. The **Switch user** menu in the demo bar jumps between roles without logging out.
+The login screen lists all demo accounts with one-tap login. The **Switch user** menu in the demo dock jumps between roles without logging out.
 
 ## How each problem is solved
 
@@ -43,7 +45,7 @@ The login screen lists all demo accounts with one-tap login. The **Switch user**
 
 1. **Owner** → dashboard: the 4 problem cards, "Needs your attention" (a billing complaint that went unanswered and escalated to the owner).
 2. **Customer Ananya** (`SPM-24155`) → *Request callback*. Note the promise: Captain → Ops → Owner.
-3. Click **⏩ +15 min** twice: the request escalates to Priya. Log in as **Priya** to see it with a red overdue badge.
+3. Click **+15 min** twice: the request escalates to Priya. Log in as **Priya** to see it with a red overdue badge.
 4. **Bikash** → *Scan items* on SPM-24155. Try **Mark "Loaded"** (blocked: items not scanned). Scan a tag, *Scan all remaining*, then report one item missing. The stage unlocks and the owner is alerted.
 5. **Pintu** (crew, phone view) → tap **On my way** on the waiting ping, then **Check in**.
 6. **Customer Rohit** (`SPM-24158` / `98330 44444`) → *My Items* → tick items → **Confirm delivery** → pay → rate.
@@ -52,14 +54,19 @@ The login screen lists all demo accounts with one-tap login. The **Switch user**
 ## Project layout
 
 ```
-shared/logic.js        Business rules used by BOTH server and client: pricing, stage gates, SLA state, scores
-server/src/seed.js     Demo data generator (relative to "now", so it always looks live)
-server/src/store.js    In-memory store, every business action, the escalation engine
-server/src/index.js    Express API: login sessions, per-role data scoping, permission-checked actions, demo controls
-client/src/lib         API client, store context (polling every 4 s), formatting
-client/src/components  UI kit, dialogs (every action), shared tables, layout
-client/src/pages       Dashboards, Jobs, Leads, Accountability (tickets/promises/pings), Admin, Customer portal
+app/                     Next.js routes: one folder per screen (/jobs, /job/[id], /tickets, …)
+app/api/[...path]/       Route handler that serves the whole API
+app/layout.jsx           Root layout, fonts, global CSS; providers.jsx shows login or the app shell
+server/api.js            Login sessions, per-role data scoping, permission-checked actions, demo controls
+server/db.js             In-memory store, every business action, the escalation engine
+server/seed.js           Demo data generator (relative to "now", so it always looks live)
+lib/logic.js             Business rules used by BOTH server and client: pricing, stage gates, SLA state, scores
+lib/store.jsx            Client store context (polls every 4 s), lib/api.js fetch wrapper, lib/format.js
+components/              UI kit, dialogs (every action), shared tables, app layout, role gate
+views/                   Screen components: Dashboards, Jobs, Leads, Accountability, Admin, Customer portal, Login
 ```
+
+Each `app/**/page.jsx` maps the signed-in role to a view (for example `/` is the owner dashboard, the captain's day or the customer's tracker). Roles without access see a "no access" message, and the API enforces the same rules.
 
 ### API
 
@@ -72,7 +79,7 @@ The escalation engine runs on the server every 5 s, whether or not anyone is log
 
 ## Going to production (next steps)
 
-- Replace `server/src/store.js` persistence with a database (PostgreSQL/MongoDB). The actions and routes stay the same.
+- Replace the in-memory store in `server/db.js` with a database (PostgreSQL/MongoDB). The actions and routes stay the same.
 - Hash passwords; send OTPs for customer login.
 - Hook notifications and pings to **WhatsApp/SMS** and calls to a **click-to-call masked number** provider (Exotel/Knowlarity) so calls are logged automatically.
 - Use the phone camera to scan QR labels on cartons instead of typing tags.
